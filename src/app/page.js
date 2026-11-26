@@ -34,7 +34,7 @@ export default function Dashboard() {
   const [draggedCategory, setDraggedCategory] = useState(null)
   const [sectionColumns, setSectionColumns] = useState({
     left: ['clp', 'usd', 'accounts'],
-    right: ['incomes', 'bank_accounts', 'summary']
+    right: ['incomes', 'bank_accounts']
   })
   const [draggedSection, setDraggedSection] = useState(null)
   const [selectedAccount, setSelectedAccount] = useState(null)
@@ -294,10 +294,10 @@ export default function Dashboard() {
     })
   }
 
-  const ALL_SECTIONS = ['clp', 'usd', 'accounts', 'incomes', 'bank_accounts', 'summary']
+  const ALL_SECTIONS = ['clp', 'usd', 'accounts', 'incomes', 'bank_accounts']
   const DEFAULT_COLUMNS = {
     left: ['clp', 'usd', 'accounts'],
-    right: ['incomes', 'bank_accounts', 'summary']
+    right: ['incomes', 'bank_accounts']
   }
 
   const normalizeColumns = (cols) => {
@@ -2382,55 +2382,6 @@ export default function Dashboard() {
                     <div className="excel-summary-row total">
                       <span>TOTAL CUENTAS</span>
                       <span>{formatCurrency(totalAccounts)}</span>
-                    </div>
-                  </div>
-                </div>
-              )
-            }
-            if (sectionId === 'summary') {
-              return (
-                <div
-                  key={sectionId}
-                  className={`excel-section card draggable-section ${draggedSection === 'summary' ? 'dragging' : ''}`}
-                  style={{ padding: '16px', marginBottom: '16px' }}
-                  data-section-id="summary"
-                  draggable
-                  onDragStart={(e) => handleSectionDragStart(e, 'summary')}
-                  onDragOver={(e) => handleSectionDragOver(e, 'summary')}
-                  onDragEnd={handleSectionDragEnd}
-                >
-                  <div className="flex justify-between items-center mb-2" style={{ borderBottom: '2px solid var(--color-border)', paddingBottom: '4px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {renderDragHandle('summary')}
-                      <h3 className="excel-section-title" style={{ borderBottom: 'none', margin: 0, padding: 0 }}>RESUMEN DISPONIBLE</h3>
-                    </div>
-                  </div>
-                  <div className="excel-summary-box" style={{ marginTop: '8px' }}>
-                    <div className="excel-summary-row">
-                      <span>TOTAL CUENTAS</span>
-                      <span>{formatCurrency(totalBankAccounts)}</span>
-                    </div>
-                    <div className="excel-summary-row">
-                      <span>EFECTIVO</span>
-                      <span>{formatCurrency(cashBalance)}</span>
-                    </div>
-                    <div className="excel-summary-row total">
-                      <span>DISPONIBLE BRUTO</span>
-                      <span>{formatCurrency(disponibleBruto)}</span>
-                    </div>
-                    <div className="excel-summary-row text-danger">
-                      <span className="text-danger">POR PAGAR</span>
-                      <span className="text-danger">-{formatCurrency(porPagar)}</span>
-                    </div>
-                    {monthlySavingsCLP > 0 && (
-                      <div className="excel-summary-row">
-                        <span>AHORRO DEL MES ({savingsPct}%)</span>
-                        <span>+{formatCurrency(monthlySavingsCLP)}</span>
-                      </div>
-                    )}
-                    <div className="excel-summary-row total highlight">
-                      <span>DISPONIBLE NETO</span>
-                      <span>{formatCurrency(disponibleNeto)}</span>
                     </div>
                   </div>
                 </div>
