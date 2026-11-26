@@ -223,8 +223,11 @@ export async function updateTransaction(id, updates) {
     await adjustAccountBalance(userId, oldTx.paymentMethod, revert)
   }
 
-  // Merge updates
-  const merged = { ...oldTx, ...updates }
+  // Merge updates (ignoring undefined properties so existing fields like isRecurring are never accidentally wiped)
+  const cleanUpdates = Object.fromEntries(
+    Object.entries(updates || {}).filter(([_, v]) => v !== undefined)
+  )
+  const merged = { ...oldTx, ...cleanUpdates }
   const newRow = txToRow(merged, userId)
   newRow.is_applied_to_account = false
 
@@ -635,10 +638,29 @@ export async function generateRecurringForMonth(monthStr) {
     const category = type === 'income' ? 'Ingresos' : (r.category || r.description)
     const descKey = r.description.toLowerCase().trim()
 
+    // Auto-clean duplicate recurring income if editing previously stripped is_recurring and caused a duplicate template row
+    if (type === 'income') {
+      const sameDescIncomes = allTxs.filter(t =>
+        t.month === monthStr &&
+        t.type === 'income' &&
+        t.description.toLowerCase().trim() === descKey
+      )
+      if (sameDescIncomes.length > 1) {
+        const editedOnes = sameDescIncomes.filter(t => Number(t.amount) !== Number(r.amount))
+        const defaultUnpaidOnes = sameDescIncomes.filter(t => Number(t.amount) === Number(r.amount) && !t.isPaid)
+        if (editedOnes.length >= 1 && defaultUnpaidOnes.length >= 1) {
+          const idsToRemove = defaultUnpaidOnes.map(t => t.id)
+          await supabase.from('transactions').delete().in('id', idsToRemove)
+          await supabase.from('transactions').update({ is_recurring: true }).eq('id', editedOnes[0].id)
+          updated = true
+        }
+      }
+    }
+
     const exists = allTxs.some(t =>
       t.month === monthStr &&
       t.description.toLowerCase().trim() === descKey &&
-      (t.isRecurring || (t.type === type && Number(t.amount) === Number(r.amount)))
+      (t.isRecurring || t.type === 'income' || (t.type === type && Number(t.amount) === Number(r.amount)))
     )
     if (!exists) {
       inserts.push({

@@ -346,9 +346,9 @@ export default function BulkTransactionModal({ isOpen, onClose, onAdd, initialIt
           isOutOfBudget: isOutOfBudget,
           type: row.type,
           month: txMonth,
-          createdAt: row.createdAt || new Date().toISOString(),
-          isRecurring: row.type === 'expense' ? row.isRecurring : undefined,
-          applySavingsPct: row.type === 'income' ? row.applySavingsPct : undefined,
+          createdAt: row.createdAt || initialItem.createdAt || new Date().toISOString(),
+          isRecurring: row.type === 'expense' ? !!row.isRecurring : !!initialItem.isRecurring,
+          applySavingsPct: row.type === 'income' ? !!row.applySavingsPct : (initialItem.applySavingsPct ?? true),
         }
 
         // Optimistic UI close and update instantly
