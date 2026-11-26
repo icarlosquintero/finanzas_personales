@@ -942,7 +942,11 @@ export default function Gastos() {
                         color: analytics.budgetExecutionPct > 100 ? 'var(--color-danger)' : analytics.budgetExecutionPct > 90 ? 'var(--color-warning)' : 'var(--color-success)',
                       }}
                     >
-                      {analytics.totalBudgetCLP > 0 ? `${analytics.budgetExecutionPct.toFixed(0)}%` : 'Sin Ppto'}
+                      {analytics.totalBudgetCLP > 0
+                        ? (analytics.budgetExecutionPct > 100
+                            ? `+${Math.round(analytics.budgetExecutionPct - 100)}% sobre ppto`
+                            : `${analytics.budgetExecutionPct.toFixed(0)}% del ppto`)
+                        : 'Sin Ppto'}
                     </span>
                   </div>
                   <div style={{ fontSize: '1.25rem', fontWeight: 800, color: analytics.budgetVarianceCLP >= 0 ? 'var(--color-success)' : 'var(--color-danger)', fontVariantNumeric: 'tabular-nums' }}>
@@ -1027,7 +1031,9 @@ export default function Gastos() {
                           color: analytics.incomeConsumedPct > 100 ? 'var(--color-danger)' : 'var(--color-success)',
                         }}
                       >
-                        {analytics.incomeConsumedPct.toFixed(0)}% del sueldo
+                        {analytics.incomeConsumedPct > 100
+                          ? `+${Math.round(analytics.incomeConsumedPct - 100)}% por encima del ingreso`
+                          : `${analytics.incomeConsumedPct.toFixed(0)}% del ingreso`}
                       </span>
                     )}
                   </div>
