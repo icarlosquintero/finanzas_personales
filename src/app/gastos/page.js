@@ -1089,7 +1089,7 @@ export default function Gastos() {
                         <th>Categoría / Frecuencia</th>
                         <th className="excel-amount">Gasto & % Total</th>
                         <th className="excel-amount">Presupuesto & Estado</th>
-                        <th className="excel-amount">vs {prevMonthLabel} / Prom. 3M</th>
+                        <th className="excel-amount">vs {MONTH_NAMES_FULL[prevMonthIndex]}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1851,7 +1851,7 @@ function FragmentRow({
           )}
         </td>
 
-        {/* Col 4: MoM Delta & 3M Rolling Average */}
+        {/* Col 4: vs Mes Anterior */}
         <td className="excel-amount">
           {row.p1CLP > 0 ? (
             <div>
@@ -1861,11 +1861,12 @@ function FragmentRow({
                   color: row.momDiff > 0 ? 'var(--color-danger)' : row.momDiff < 0 ? 'var(--color-success)' : 'var(--color-text-secondary)',
                 }}
               >
-                {row.momDiff > 0 ? '▲ +' : row.momDiff < 0 ? '▼ ' : ''}
-                {row.momPct.toFixed(0)}% ({row.momDiff > 0 ? '+' : ''}{formatCurrency(row.momDiff)})
+                {row.momDiff === 0
+                  ? 'Igual ($0)'
+                  : `${row.momDiff > 0 ? '▲ +' : '▼ '}${row.momPct.toFixed(0)}% (${row.momDiff > 0 ? '+' : ''}${formatCurrency(row.momDiff)})`}
               </span>
               <div style={{ fontSize: '0.64rem', color: 'var(--color-text-secondary)' }}>
-                Prom 3M: {formatCurrency(row.avg3M)}
+                {prevMonthLabel}: {formatCurrency(row.p1CLP)}
               </div>
             </div>
           ) : (
@@ -1873,11 +1874,6 @@ function FragmentRow({
               <span style={{ fontSize: '0.68rem', color: 'var(--color-text-tertiary)' }}>
                 {row.spendCLP > 0 ? `Sin gasto en ${prevMonthLabel}` : '—'}
               </span>
-              {row.avg3M > 0 && (
-                <div style={{ fontSize: '0.64rem', color: 'var(--color-text-secondary)' }}>
-                  Prom 3M: {formatCurrency(row.avg3M)}
-                </div>
-              )}
             </div>
           )}
         </td>
