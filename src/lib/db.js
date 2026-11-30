@@ -689,6 +689,104 @@ export async function generateRecurringForMonth(monthStr) {
   return updated
 }
 
+// One-time batch projection of budgets and recurring transactions across December 2026 and all 12 months of 2027
+export async function projectYear2027() {
+  try {
+    const userId = await getUserId()
+    const [allTxs, recurring, settings, allBudgets] = await Promise.all([
+      getAllTransactions({}),
+      getRecurring(),
+      getSettings(),
+      getBudgets(),
+    ])
+    if (settings.projected2027V1) return false
+
+    const targetMonths = [
+      '2026-12',
+      '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06',
+      '2027-07', '2027-08', '2027-09', '2027-10', '2027-11', '2027-12',
+    ]
+
+    // 1. Propagate latest 2026 budget to all target months that don't have a budget yet
+    const latest2026Budget = [...(allBudgets || [])]
+      .filter(b => b.month <= '2026-12' && b.items && b.items.length > 0)
+      .sort((a, b) => b.month.localeCompare(a.month))[0]
+
+    if (latest2026Budget) {
+      const budgetRows = targetMonths.map(m => ({
+        user_id: userId,
+        month: m,
+        items: latest2026Budget.items,
+      }))
+      await supabase
+        .from('budgets')
+        .upsert(budgetRows, { onConflict: 'user_id,month' })
+    }
+
+    // 2. Generate recurring transactions for all target months in one batch
+    const pausedRecurrents = settings.pausedRecurrents || {}
+    const recurringTotalMonths = settings.recurringTotalMonths || {}
+
+    const getLastMonth = (r) => {
+      const totalMonths = recurringTotalMonths[r.id]
+      if (!totalMonths || totalMonths <= 0) return null
+      const createdMonth = r.createdAt ? r.createdAt.substring(0, 7) : '2000-01'
+      const [cy, cm] = createdMonth.split('-').map(Number)
+      const endMonthNum = cm + totalMonths - 1
+      const endYear = cy + Math.floor((endMonthNum - 1) / 12)
+      const endMonth = ((endMonthNum - 1) % 12) + 1
+      return `${endYear}-${String(endMonth).padStart(2, '0')}`
+    }
+
+    const inserts = []
+    for (const monthStr of targetMonths) {
+      for (const r of recurring) {
+        if (pausedRecurrents[r.id] && pausedRecurrents[r.id] <= monthStr) continue
+        const createdMonth = r.createdAt ? r.createdAt.substring(0, 7) : '2000-01'
+        if (monthStr < createdMonth) continue
+        const lastMonth = getLastMonth(r)
+        if (lastMonth && monthStr > lastMonth) continue
+
+        const type = r.type || 'expense'
+        const category = type === 'income' ? 'Ingresos' : (r.category || r.description)
+        const descKey = r.description.toLowerCase().trim()
+
+        const exists = allTxs.some(t =>
+          t.month === monthStr &&
+          t.description.toLowerCase().trim() === descKey &&
+          (t.isRecurring || t.type === 'income' || (t.type === type && Number(t.amount) === Number(r.amount)))
+        )
+        if (!exists) {
+          inserts.push({
+            type,
+            date: `${monthStr}-${String(r.dayOfMonth || 1).padStart(2, '0')}`,
+            description: r.description,
+            amount: Number(r.amount),
+            currency: r.currency || 'CLP',
+            category,
+            paymentMethod: r.paymentMethod || (type === 'income' ? 'cash' : 'credit_card_clp'),
+            isPaid: false,
+            applySavingsPct: true,
+            isRecurring: true,
+            month: monthStr,
+            createdAt: new Date().toISOString(),
+          })
+        }
+      }
+    }
+
+    if (inserts.length > 0) {
+      await addTransactions(inserts, true)
+    }
+
+    await saveSettings({ ...settings, projected2027V1: true })
+    return true
+  } catch (err) {
+    console.error('projectYear2027 error:', err)
+    return false
+  }
+}
+
 // Delete a recurring item and remove its generated transactions from `fromMonth` onwards (inclusive)
 export async function deleteRecurringFrom(id, fromMonth) {
   const userId = await getUserId()
@@ -782,7 +880,7 @@ export async function saveBudget(month, items) {
   if (error) console.error('saveBudget:', error)
 }
 
-export async function saveBudgetAndPropagate(fromMonth, items, forwardCount = 12) {
+export async function saveBudgetAndPropagate(fromMonth, items, forwardCount = 24) {
   const userId = await getUserId()
   const rows = [{ user_id: userId, month: fromMonth, items }]
 

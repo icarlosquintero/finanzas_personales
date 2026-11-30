@@ -5,7 +5,7 @@ import MonthSelector from '@/components/MonthSelector'
 import {
   getBudgets, getTransactions, getSettings, saveBudget, saveBudgetAndPropagate, getCategories,
   getRecurring, addRecurring, updateRecurring, deleteRecurringFrom,
-  deleteFutureRecurringTxsAfter, generateRecurringForMonth, saveSettings,
+  deleteFutureRecurringTxsAfter, generateRecurringForMonth, projectYear2027, saveSettings,
   getAccounts
 } from '@/lib/db'
 import { getCurrentMonth, formatCurrency, getPreviousMonth, formatMonthDisplay } from '@/lib/utils'
@@ -72,6 +72,7 @@ export default function Presupuestos() {
   useEffect(() => { setCurrentMonth(getCurrentMonth()) }, [])
 
   const load = useCallback(async (month) => {
+    await projectYear2027()
     await generateRecurringForMonth(month)
     let [allBudgets, txs, s, cats, rec, accs] = await Promise.all([
       getBudgets(), getTransactions(month), getSettings(), getCategories(), getRecurring(), getAccounts()
@@ -241,8 +242,8 @@ export default function Presupuestos() {
     setBudget(prev => ({ ...prev, items: newItems }))
     setIsEditing(false)
     setSaving(false)
-    // Save current month AND propagate forward to subsequent 12 months so changes persist across months
-    await saveBudgetAndPropagate(currentMonth, newItems, 12)
+    // Save current month AND propagate forward to subsequent 24 months so changes persist across 2027
+    await saveBudgetAndPropagate(currentMonth, newItems, 24)
     await load(currentMonth)
   }
 
@@ -256,7 +257,7 @@ export default function Presupuestos() {
     }
     if (confirm(`¿Copiar el presupuesto de ${formatMonthDisplay(prevMonthStr)} a ${formatMonthDisplay(currentMonth)} y los meses siguientes?`)) {
       setSaving(true)
-      await saveBudgetAndPropagate(currentMonth, prevBudget.items, 12)
+      await saveBudgetAndPropagate(currentMonth, prevBudget.items, 24)
       await load(currentMonth)
       setSaving(false)
     }
@@ -441,6 +442,84 @@ export default function Presupuestos() {
         </Header>
 
         <div className="container">
+          {/* Barra de Período 2026 / 2027 */}
+          {(() => {
+            const activeYear = currentMonth ? Number(currentMonth.split('-')[0]) : new Date().getFullYear()
+            const activeMonthIdx = currentMonth ? Number(currentMonth.split('-')[1]) - 1 : new Date().getMonth()
+            const monthNamesFull = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+            const monthNamesShort = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+            return (
+              <div className="card mb-4" style={{ padding: '8px 12px' }}>
+                <div style={{ display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                      Año:
+                    </span>
+                    <div style={{ display: 'inline-flex', backgroundColor: 'var(--bg-tertiary)', padding: '2px', borderRadius: '8px', gap: '2px' }}>
+                      {[2026, 2027].map(yr => {
+                        const isYrActive = activeYear === yr
+                        return (
+                          <button
+                            key={yr}
+                            onClick={() => {
+                              if (yr === activeYear) return
+                              const defaultM = yr === 2026 ? '12' : '01'
+                              setCurrentMonth(`${yr}-${defaultM}`)
+                            }}
+                            style={{
+                              padding: '3px 8px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              borderRadius: '6px',
+                              border: 'none',
+                              cursor: 'pointer',
+                              backgroundColor: isYrActive ? 'var(--bg-secondary)' : 'transparent',
+                              color: isYrActive ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+                              boxShadow: isYrActive ? 'var(--shadow-sm)' : 'none',
+                            }}
+                          >
+                            {yr}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  <div className="hide-scrollbar" style={{ display: 'flex', flexWrap: 'nowrap', gap: '6px', alignItems: 'center', overflowX: 'auto', flex: 1, minWidth: 0, marginLeft: '4px' }}>
+                    {monthNamesFull
+                      .map((mFull, idx) => ({ mFull, idx }))
+                      .filter(({ idx }) => activeYear === 2026 ? idx >= 5 : true)
+                      .map(({ mFull, idx }) => {
+                        const mShort = monthNamesShort[idx]
+                        const isM = idx === activeMonthIdx
+                        const mStr = `${activeYear}-${String(idx + 1).padStart(2, '0')}`
+                        return (
+                          <button
+                            key={mShort}
+                            onClick={() => setCurrentMonth(mStr)}
+                            className={`btn ${isM ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{
+                              padding: isM ? '4px 14px' : '4px 10px',
+                              fontSize: '0.78rem',
+                              whiteSpace: 'nowrap',
+                              cursor: 'pointer',
+                              borderRadius: '20px',
+                              flex: '0 0 auto',
+                              fontWeight: isM ? 700 : 500,
+                              backgroundColor: isM ? 'var(--color-accent)' : 'var(--bg-tertiary)',
+                              borderColor: isM ? 'var(--color-accent)' : 'var(--color-border)',
+                              color: isM ? 'white' : 'var(--color-text)',
+                            }}
+                          >
+                            {isM ? mFull : mShort}
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
+
           {/* Summary cards */}
           <div className="summary-grid mb-6">
             {/* 1. Total Ingresos */}

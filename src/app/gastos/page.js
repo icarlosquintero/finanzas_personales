@@ -12,6 +12,7 @@ import {
   getSettings,
   getRecurring,
   generateRecurringForMonth,
+  projectYear2027,
 } from '@/lib/db'
 import { formatCurrency, calculateTotal } from '@/lib/utils'
 import { usePrivacyMode } from '@/lib/privacy'
@@ -111,7 +112,7 @@ export default function Gastos() {
     const bounds = getMonthBounds(curM)
     setStartDate(bounds.first)
     setEndDate(bounds.last)
-    loadData(curM).then(() => setMounted(true))
+    projectYear2027().then(() => loadData(curM)).then(() => setMounted(true))
   }, [])
 
   // Horizontal scroll inside the month pills container only (never shifting page viewport)
@@ -129,8 +130,10 @@ export default function Gastos() {
     }
   }, [mounted, selectedMonth])
 
-  const handleSelectMonth = async (monthIndex) => {
-    const y = new Date().getFullYear()
+  const selectedYear = selectedMonth ? Number(selectedMonth.split('-')[0]) : new Date().getFullYear()
+
+  const handleSelectMonth = async (monthIndex, yearOverride = null) => {
+    const y = yearOverride || selectedYear || new Date().getFullYear()
     const mStr = `${y}-${String(monthIndex + 1).padStart(2, '0')}`
     const bounds = getMonthBounds(mStr)
     setSelectedMonth(mStr)
@@ -141,8 +144,17 @@ export default function Gastos() {
     await loadData(mStr)
   }
 
+  const handleSelectYear = async (yearNum) => {
+    if (yearNum === selectedYear) return
+    const now = new Date()
+    const defaultMonthIdx = yearNum === now.getFullYear()
+      ? Math.max(yearNum === 2026 ? 5 : 0, now.getMonth())
+      : (yearNum === 2026 ? 11 : 0)
+    await handleSelectMonth(defaultMonthIdx, yearNum)
+  }
+
   const isMonthActive = (monthIndex) => {
-    const y = new Date().getFullYear()
+    const y = selectedYear || new Date().getFullYear()
     const mStr = `${y}-${String(monthIndex + 1).padStart(2, '0')}`
     return selectedMonth === mStr
   }
@@ -588,15 +600,18 @@ export default function Gastos() {
     }
     activeInstallments.sort((a, b) => a.remainingAfterThis - b.remainingAfterThis)
 
-    // ─── Block 4: Multi-Month Historical Evolution Matrix (Jun -> Selected) ──
-    const [selY, selM] = selectedMonth.split('-').map(Number)
+    // ─── Block 4: Multi-Month Historical Evolution Matrix (Rolling up to 6M from 2026-06) ──
     const historyMonths = []
-    for (let m = 6; m <= Math.max(6, selM); m++) {
-      const mStr = `${selY}-${String(m).padStart(2, '0')}`
+    for (let offset = 5; offset >= 0; offset--) {
+      const mStr = offset === 0 ? selectedMonth : getPrevMonthStr(selectedMonth, offset)
+      if (mStr < '2026-06') continue
+      const [hy, hm] = mStr.split('-').map(Number)
+      const shortYr = String(hy).slice(-2)
+      const crossYear = hy !== Number(selectedMonth.split('-')[0])
       historyMonths.push({
         monthStr: mStr,
-        shortLabel: MONTH_NAMES_SHORT[m - 1],
-        fullLabel: MONTH_NAMES_FULL[m - 1],
+        shortLabel: crossYear || hy >= 2027 ? `${MONTH_NAMES_SHORT[hm - 1]} ${shortYr}` : MONTH_NAMES_SHORT[hm - 1],
+        fullLabel: `${MONTH_NAMES_FULL[hm - 1]} ${hy}`,
       })
     }
 
@@ -755,9 +770,35 @@ export default function Gastos() {
             <div className="card" style={{ padding: '10px 12px' }}>
               {/* Row 1: Period Selector */}
               <div style={{ display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0 }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  Período ({new Date().getFullYear()}):
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                    Año:
+                  </span>
+                  <div style={{ display: 'inline-flex', backgroundColor: 'var(--bg-tertiary)', padding: '2px', borderRadius: '8px', gap: '2px' }}>
+                    {[2026, 2027].map(yr => {
+                      const isYrActive = selectedYear === yr
+                      return (
+                        <button
+                          key={yr}
+                          onClick={() => handleSelectYear(yr)}
+                          style={{
+                            padding: '3px 8px',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            borderRadius: '6px',
+                            border: 'none',
+                            cursor: 'pointer',
+                            backgroundColor: isYrActive ? 'var(--bg-secondary)' : 'transparent',
+                            color: isYrActive ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+                            boxShadow: isYrActive ? 'var(--shadow-sm)' : 'none',
+                          }}
+                        >
+                          {yr}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
                 <div
                   ref={monthsContainerRef}
                   className="hide-scrollbar"
@@ -765,7 +806,7 @@ export default function Gastos() {
                 >
                   {MONTH_NAMES_FULL
                     .map((monthNameFull, index) => ({ monthNameFull, index }))
-                    .filter(({ index }) => index >= 5)
+                    .filter(({ index }) => selectedYear === 2026 ? index >= 5 : true)
                     .map(({ monthNameFull, index }) => {
                       const monthNameShort = MONTH_NAMES_SHORT[index]
                       const active = isMonthActive(index)

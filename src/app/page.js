@@ -4,13 +4,14 @@ import Header from '@/components/Header'
 import { supabase } from '@/lib/supabase'
 import BulkTransactionModal from '@/components/BulkTransactionModal'
 import AccountModal from '@/components/AccountModal'
-import { seedDemoData, getAllTransactions, getAccounts, getDebts, updateTransaction, deleteTransaction, deleteAccount, updateAccount, getSettings, saveSettings, getCategories, saveCategoriesOrder, generateRecurringForMonth, cleanCorruptedData, toggleTransactionStatus, getBudgets, saveBudgetAndPropagate, bulkMarkCardTransactionsPaid, getRecurring } from '@/lib/db'
+import { seedDemoData, getAllTransactions, getAccounts, getDebts, updateTransaction, deleteTransaction, deleteAccount, updateAccount, getSettings, saveSettings, getCategories, saveCategoriesOrder, generateRecurringForMonth, projectYear2027, cleanCorruptedData, toggleTransactionStatus, getBudgets, saveBudgetAndPropagate, bulkMarkCardTransactionsPaid, getRecurring } from '@/lib/db'
 import { formatCurrency, calculateTotal } from '@/lib/utils'
 import { usePrivacyMode } from '@/lib/privacy'
 
 export default function Dashboard() {
   const [isPrivate] = usePrivacyMode()
   const [mounted, setMounted] = useState(false)
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear())
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [settings, setSettings] = useState({ theme: 'light', defaultCurrency: 'CLP', currencies: ['CLP', 'USD'], savingsPercentage: 0 })
@@ -340,7 +341,9 @@ export default function Dashboard() {
       const firstDay = getFirstDayOfMonth()
       setStartDate(firstDay)
       setEndDate(getLastDayOfMonth())
+      setSelectedYear(Number(firstDay.substring(0, 4)))
       
+      await projectYear2027()
       await generateRecurringForMonth(firstDay.substring(0, 7))
       await loadData()
       setMounted(true)
@@ -365,8 +368,8 @@ export default function Dashboard() {
     }
   }, [])
 
-  const handleSelectMonth = async (monthIndex) => {
-    const y = new Date().getFullYear()
+  const handleSelectMonth = async (monthIndex, yearOverride = null) => {
+    const y = yearOverride || selectedYear || new Date().getFullYear()
     const firstDay = `${y}-${String(monthIndex + 1).padStart(2, '0')}-01`
     const lastDayDate = new Date(y, monthIndex + 1, 0)
     const lastDay = `${y}-${String(monthIndex + 1).padStart(2, '0')}-${String(lastDayDate.getDate()).padStart(2, '0')}`
@@ -374,13 +377,24 @@ export default function Dashboard() {
     const monthStr = `${y}-${String(monthIndex + 1).padStart(2, '0')}`
     await generateRecurringForMonth(monthStr)
     
+    setSelectedYear(y)
     setStartDate(firstDay)
     setEndDate(lastDay)
     await loadData()
   }
 
+  const handleSelectYear = async (yearNum) => {
+    if (yearNum === selectedYear) return
+    setSelectedYear(yearNum)
+    const now = new Date()
+    const defaultMonthIdx = yearNum === now.getFullYear()
+      ? Math.max(yearNum === 2026 ? 5 : 0, now.getMonth())
+      : (yearNum === 2026 ? 11 : 0)
+    await handleSelectMonth(defaultMonthIdx, yearNum)
+  }
+
   const isMonthActive = (monthIndex) => {
-    const y = new Date().getFullYear()
+    const y = selectedYear || new Date().getFullYear()
     const firstDay = `${y}-${String(monthIndex + 1).padStart(2, '0')}-01`
     const lastDayDate = new Date(y, monthIndex + 1, 0)
     const lastDay = `${y}-${String(monthIndex + 1).padStart(2, '0')}-${String(lastDayDate.getDate()).padStart(2, '0')}`
@@ -2026,13 +2040,39 @@ export default function Dashboard() {
           {/* Barra de Filtros */}
           <div className="card mb-2" style={{ padding: '8px 12px', width: '100%', boxSizing: 'border-box' }}>
             <div style={{ display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0 }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                Período ({new Date().getFullYear()}):
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                  Año:
+                </span>
+                <div style={{ display: 'inline-flex', backgroundColor: 'var(--bg-tertiary)', padding: '2px', borderRadius: '8px', gap: '2px' }}>
+                  {[2026, 2027].map(yr => {
+                    const isYrActive = selectedYear === yr
+                    return (
+                      <button
+                        key={yr}
+                        onClick={() => handleSelectYear(yr)}
+                        style={{
+                          padding: '3px 8px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          backgroundColor: isYrActive ? 'var(--bg-secondary)' : 'transparent',
+                          color: isYrActive ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+                          boxShadow: isYrActive ? 'var(--shadow-sm)' : 'none',
+                        }}
+                      >
+                        {yr}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
               <div ref={monthsContainerRef} className="hide-scrollbar" style={{ display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', overflowX: 'auto', paddingBottom: '4px', flex: 1, minWidth: 0, marginLeft: '4px', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
                 {['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
                   .map((monthNameFull, index) => ({ monthNameFull, index }))
-                  .filter(({ index }) => index >= 5)
+                  .filter(({ index }) => selectedYear === 2026 ? index >= 5 : true)
                   .map(({ monthNameFull, index }) => {
                     const monthNameShort = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][index]
                     const active = isMonthActive(index)
