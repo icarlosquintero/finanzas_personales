@@ -40,6 +40,8 @@ export default function Config() {
   const [keywordRules, setKeywordRules] = useState([]) // [{ keyword, category }]
   const [newKeyword, setNewKeyword] = useState('')
   const [newKeywordCategory, setNewKeywordCategory] = useState('')
+  const [walletStatus, setWalletStatus] = useState(null)
+  const [copiedWebhook, setCopiedWebhook] = useState(false)
 
   // Load data on mount
   useEffect(() => {
@@ -55,6 +57,11 @@ export default function Config() {
       setAccounts(accs)
       setKeywordRules(s.keywordRules || [])
       setNewKeywordCategory(cats[0] || '')
+
+      try {
+        const res = await fetch('/api/webhook/wallet')
+        if (res.ok) setWalletStatus(await res.json())
+      } catch (_) {}
     }
     load()
   }, [])
@@ -799,6 +806,55 @@ export default function Config() {
                 <label className="form-label">Tema Visual</label>
                 <p className="text-sm text-secondary mb-2">Usa el ícono de la luna/sol ☀️ 🌙 en la esquina superior derecha para alternar los temas visuales de la aplicación.</p>
               </div>
+            </div>
+
+            {/* Apple Wallet Automation */}
+            <div className="card" style={{ padding: '24px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                <h2 style={{ fontSize: '1.25rem', margin: 0 }}>🍎 Automatización Apple Wallet (iPhone)</h2>
+                {walletStatus && (
+                  <span className={`badge ${walletStatus.ready ? 'badge-success' : 'badge-warning'}`}>
+                    {walletStatus.ready ? '✅ Webhook Activo' : '⚠️ Falta configurar variables en Vercel'}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-secondary mb-3">
+                Cada vez que pagues con Apple Pay en tu iPhone o Apple Watch, la app Atajos (Shortcuts) puede enviar el gasto automáticamente a esta URL y categorizarlo usando tus <b>Palabras Clave</b>.
+              </p>
+              <div className="form-field" style={{ marginBottom: '12px' }}>
+                <label className="form-label">URL del Webhook (POST)</label>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    readOnly
+                    className="input"
+                    value={typeof window !== 'undefined' ? `${window.location.origin}/api/webhook/wallet` : '/api/webhook/wallet'}
+                    style={{ flex: 1, fontFamily: 'monospace', fontSize: '0.82rem' }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const url = `${window.location.origin}/api/webhook/wallet`
+                      navigator.clipboard?.writeText(url)
+                      setCopiedWebhook(true)
+                      setTimeout(() => setCopiedWebhook(false), 2000)
+                    }}
+                    style={{ whiteSpace: 'nowrap', cursor: 'pointer' }}
+                  >
+                    {copiedWebhook ? '✅ Copiada' : '📋 Copiar'}
+                  </button>
+                </div>
+              </div>
+              {walletStatus && !walletStatus.ready && (
+                <div style={{ fontSize: '0.8rem', color: 'var(--color-warning)', backgroundColor: 'rgba(245, 158, 11, 0.1)', padding: '10px 12px', borderRadius: '8px' }}>
+                  <b>Variables pendientes en Vercel → Settings → Environment Variables:</b>
+                  <ul style={{ marginTop: '6px', paddingLeft: '18px', listStyle: 'disc' }}>
+                    {!walletStatus.configured?.webhookSecret && <li><code>WALLET_WEBHOOK_SECRET</code> (una clave secreta inventada por ti)</li>}
+                    {!walletStatus.configured?.supabaseServerAuth && <li><code>SUPABASE_SERVICE_ROLE_KEY</code> (de Supabase → Project Settings → API)</li>}
+                  </ul>
+                </div>
+              )}
             </div>
 
             {/* Backups */}
