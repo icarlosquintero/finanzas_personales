@@ -1526,18 +1526,23 @@ export default function Dashboard() {
   const clpIncomeTotal = calculateTotal(incomes.filter(t => t.currency === 'CLP' && t.isPaid && t.applySavingsPct !== false))
   const monthlySavingsCLP = Math.round(clpIncomeTotal * (savingsPct / 100))
   
-  // Por Pagar Tarjeta CLP: total del mes actual + saldo pendiente de meses ANTERIORES
-  const porPagarTarjeta = (() => {
+  // Detectar si el mes seleccionado es un mes futuro (aún no llega el día 1 de ese mes)
+  const nowDate = new Date()
+  const realCurrentMonthStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`
+  const selectedMonthForPeriod = startDate ? startDate.substring(0, 7) : ''
+  const isFutureBillingMonth = Boolean(selectedMonthForPeriod && selectedMonthForPeriod > realCurrentMonthStr)
+
+  // Deuda Total Tarjeta CLP (incluye deuda arrastrada + carry-forward + gastos ya ejecutados del mes)
+  // Se usa para el cupo UTILIZADO / DISPONIBLE de la tarjeta.
+  const deudaTotalTarjetaCLP = (() => {
     const selectedMonth = startDate ? startDate.substring(0, 7) : null
 
-    // Si la tarjeta de ESTE mes ya fue pagada, el indicador solo muestra
-    // lo que quedó sin pagar de ese pago (remaining). Si pagó todo → $0.
+    // Si la tarjeta de ESTE mes ya fue pagada, solo queda lo que quedó sin pagar (remaining). Si pagó todo → $0.
     const thisMonthPaidInfo = settings.paidCards?.[`credit_card_clp_${selectedMonth}`]
     if (thisMonthPaidInfo) {
       return Math.max(0, Number(thisMonthPaidInfo.remaining || 0))
     }
 
-    // Si la tarjeta aún no fue pagada: deuda arrastrada + carry-forward + pendiente del mes
     const deudaArrastrada = calculateTotal(
       data.transactions.filter(t => {
         const txMonth = t.month || (t?.date ? t.date.substring(0, 7) : '')
@@ -1547,7 +1552,6 @@ export default function Dashboard() {
         return isCardTxCountable(t)
       })
     )
-    // Carry-forward: saldo pendiente de pagos parciales de meses anteriores
     const carryForward = Object.entries(settings.paidCards || {}).reduce((sum, [key, info]) => {
       if (!key.startsWith('credit_card_clp_')) return sum
       const keyMonth = key.replace('credit_card_clp_', '')
@@ -1567,14 +1571,21 @@ export default function Dashboard() {
     return deudaArrastrada + carryForward + pendingCLPIndicator
   })()
 
+  // Por Pagar Tarjeta CLP (indicador de flujo de caja):
+  // Si aún no es día 1 del mes seleccionado (mes futuro que recién se está llenando tras el corte),
+  // NO sumar los gastos nuevos de ese mes futuro al indicador superior (solo mostrar la deuda de meses anteriores por pagar hoy).
+  const porPagarTarjeta = isFutureBillingMonth && !settings.paidCards?.[`credit_card_clp_${selectedMonthForPeriod}`]
+    ? Math.max(0, deudaTotalTarjetaCLP - pendingCLPIndicator)
+    : deudaTotalTarjetaCLP
+
   // Por Pagar Cuentas/Efectivo: solo gastos de cuenta/efectivo no pagados del mes seleccionado
   const porPagarCuentas = calculateTotal(
     txsAccounts.filter(t => !t.isPaid)
   )
 
 
-  // Por Pagar Tarjeta USD: pendiente del mes actual + no pagado de meses anteriores
-  const porPagarTarjetaUSD = (() => {
+  // Deuda Total Tarjeta USD (para cupo UTILIZADO / DISPONIBLE)
+  const deudaTotalTarjetaUSD = (() => {
     const selectedMonth = startDate ? startDate.substring(0, 7) : null
 
     // Si la tarjeta USD de ESTE mes ya fue pagada → solo mostrar remaining
@@ -1592,7 +1603,6 @@ export default function Dashboard() {
         return isCardTxCountable(t)
       })
     )
-    // Carry-forward: saldo pendiente de pagos parciales de meses anteriores
     const carryForwardUSD = Object.entries(settings.paidCards || {}).reduce((sum, [key, info]) => {
       if (!key.startsWith('credit_card_usd_')) return sum
       const keyMonth = key.replace('credit_card_usd_', '')
@@ -1611,6 +1621,11 @@ export default function Dashboard() {
     }, 0)
     return deudaArrastradaUSD + carryForwardUSD + pendingUSDIndicator
   })()
+
+  // Por Pagar Tarjeta USD (indicador de flujo de caja): misma regla de mes futuro
+  const porPagarTarjetaUSD = isFutureBillingMonth && !settings.paidCards?.[`credit_card_usd_${selectedMonthForPeriod}`]
+    ? Math.max(0, deudaTotalTarjetaUSD - pendingUSDIndicator)
+    : deudaTotalTarjetaUSD
 
   // Calcular compromiso de cuotas futuras (compras en cuotas consumen el cupo hoy)
   let compromisoCuotasCLP = 0
@@ -1675,8 +1690,8 @@ export default function Dashboard() {
   const selectedMonthForCard = startDate ? startDate.substring(0, 7) : ''
   const isCLPCardClosed = settings.closedCards && settings.closedCards[`credit_card_clp_${selectedMonthForCard}`]
   const isUSDCardClosed = settings.closedCards && settings.closedCards[`credit_card_usd_${selectedMonthForCard}`]
-  const disponibleTarjeta = isCLPCardClosed ? 0 : (LIMITE_TARJETA - porPagarTarjeta - compromisoCuotasCLP)
-  const disponibleTarjetaUSD = isUSDCardClosed ? 0 : (LIMITE_TARJETA_USD - porPagarTarjetaUSD - compromisoCuotasUSD)
+  const disponibleTarjeta = isCLPCardClosed ? 0 : (LIMITE_TARJETA - deudaTotalTarjetaCLP - compromisoCuotasCLP)
+  const disponibleTarjetaUSD = isUSDCardClosed ? 0 : (LIMITE_TARJETA_USD - deudaTotalTarjetaUSD - compromisoCuotasUSD)
   const ahorros5 = totalSavings + monthlySavingsCLP
   const usdRate = settings.usdCardExchangeRate !== undefined ? settings.usdCardExchangeRate : 950
   const porPagarTarjetaUSD_CLP = porPagarTarjetaUSD * usdRate
@@ -1954,8 +1969,8 @@ export default function Dashboard() {
         <div className="excel-summary-box">
           {isCard && (() => {
             const compCuotas = isCardUSD ? compromisoCuotasUSD : compromisoCuotasCLP
-            const porPagarCard = isCardUSD ? porPagarTarjetaUSD : porPagarTarjeta
-            const arrastre = Math.max(0, porPagarCard - total)
+            const deudaTotalCard = isCardUSD ? deudaTotalTarjetaUSD : deudaTotalTarjetaCLP
+            const arrastre = Math.max(0, deudaTotalCard - total)
             const cupoUtilizado = total + arrastre + compCuotas
             const cardDisponible = isCardUSD ? disponibleTarjetaUSD : disponibleTarjeta
 
