@@ -182,12 +182,7 @@ export default function Presupuestos() {
     ...unbudgetedWithSpend.map(c => ({
       category: c, limitCard: 0, limitCash: 0, limitUSD: 0, budgeted: false
     })),
-  ].sort((a, b) => {
-    const totalA = a.limitCard + a.limitCash + (a.limitUSD * usdRate)
-    const totalB = b.limitCard + b.limitCash + (b.limitUSD * usdRate)
-    if (totalB !== totalA) return totalB - totalA
-    return a.category.localeCompare(b.category, 'es')
-  })
+  ].sort((a, b) => a.category.localeCompare(b.category, 'es', { sensitivity: 'base' }))
 
   const totalCardBudget = Object.values(budgetMapCard).reduce((s, v) => s + v, 0)
   const totalCashBudget = Object.values(budgetMapCash).reduce((s, v) => s + v, 0)
@@ -387,7 +382,9 @@ export default function Presupuestos() {
   const hcell = { ...cell, fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-secondary)', fontWeight: 600, padding: '8px 12px', borderBottom: '2px solid var(--color-border)' }
 
   const displayRows = isEditing
-    ? [...new Set([...budgetedCats, ...spentCats])].filter(c => !removedCats.has(c))
+    ? [...new Set([...budgetedCats, ...spentCats])]
+        .filter(c => !removedCats.has(c))
+        .sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
     : allRows.map(r => r.category)
 
   const sortedRecurring = [...recurringItems].sort((a, b) =>
