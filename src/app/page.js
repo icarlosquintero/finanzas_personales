@@ -454,23 +454,7 @@ export default function Dashboard() {
       // isPending: at least one transaction is neither paid nor executed
       group.isPending = group.transactions.some(t => !t.isPaid && !t.isExecuted)
       return group
-    }).sort((a, b) => {
-      const budgetA = Number((targetBudgetMap && targetBudgetMap[a.category]) || 0)
-      const budgetB = Number((targetBudgetMap && targetBudgetMap[b.category]) || 0)
-      
-      // 1. Mayor a menor por presupuesto
-      if (budgetB !== budgetA) {
-        return budgetB - budgetA
-      }
-      
-      // 2. Si tienen el mismo presupuesto (o ambos 0), mayor a menor por monto gastado
-      if (b.amount !== a.amount) {
-        return b.amount - a.amount
-      }
-      
-      // 3. Alfabéticamente por nombre de categoría
-      return a.category.localeCompare(b.category, 'es')
-    })
+    }).sort((a, b) => a.category.localeCompare(b.category, 'es', { sensitivity: 'base' }))
   }
 
   // Handle clicking the status badge in the aggregated category table
